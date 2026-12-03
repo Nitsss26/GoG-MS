@@ -1,4 +1,5 @@
 "use client";
+import { dmy as toDmy } from "@/lib/date-display";
 import { useCallback, useEffect, useState } from "react";
 import { X, Pencil, Save, Loader2, FileSpreadsheet, FileDown, Lock, AlertCircle, CheckCircle2, ArrowLeft, Camera } from "lucide-react";
 import { uploadToCloudinary } from "@/lib/cloudinary";
@@ -18,7 +19,7 @@ type MonthRow = { month: string; presentDays: number; absentDays: number; lateDa
 type Att = { month: string; selected: MonthRow | null; days: { date: string; weekday: string; attendance: string; clockIn: string; clockOut: string; late: boolean; leave: string; payableStatus: string; reason: string }[]; monthly: MonthRow[] };
 
 const monthName = (m: string) => { const [y, mm] = m.split("-").map(Number); return new Date(Date.UTC(y, mm - 1, 1)).toLocaleString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }); };
-const fmtDate = (v?: string) => { const iso = toIsoDate(v); return iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : v || ""; };
+const fmtDate = (v?: string) => { const iso = toIsoDate(v); return iso ? toDmy(iso) : v || ""; };
 const thisMonth = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 7);
 
 /** One lettered section of the sheet (top-level so inputs keep focus while typing) */
@@ -225,10 +226,15 @@ export default function EmployeeSheet({ employeeId, onClose, onSaved, asPage = f
                             {["bachelor_s_qualification", "master_s_qualification", "which_college_are_you_from_", "you_are_from_"].map(k => cell(k))}
                             {docs(["ten_marksheet", "twelve_marksheet", "upload_your_bachelor_s_passing_certificate", "bachelor_marksheet_all", "upload_your_master_s_passing_certificate", "master_marksheet_all"])}
                         </Section>
-                        <Section id="banking" letter="E" title="Banking Details" note={p.masked ? "Bank and identity numbers are masked for HR Executive. Bank documents are restricted." : undefined}>
+                        <Section id="banking" letter="E" title="Banking Details" note={p.masked ? "IFSC, UPI and Aadhaar are masked for HR Executive (PAN and Account Number are shown in full). Bank documents are restricted." : undefined}>
                             {["account_holder_name", "bankName", "bank_account_number", "ifsc_code", "upi_id", "panNumber", "aadhaarNumber"].map(k => cell(k))}
                             {docs(["bank_passbook_cancelled_cheque"])}
                         </Section>
+                        {/* Statutory details — HR / Admin only (the payload carries them only for them); read by GOG FMS */}
+                        {"taxRegime" in p.values && <Section id="statutory" letter="S" title="Statutory Details" note="HR / Admin only. All optional. Tax Regime left empty = Regular.">
+                            {["uanNumber", "pfAccountNumber", "esiNumber", "pranNumber"].map(k => cell(k))}
+                            {cell("taxRegime", val("taxRegime") || "Regular (default)")}
+                        </Section>}
                         <Section id="personal-docs" letter="F" title="Personal Documents">{docs(personalDocs)}</Section>
                         <Section id="vault" letter="G" title="Institutional Document Vault">{docs(vaultDocs)}</Section>
 

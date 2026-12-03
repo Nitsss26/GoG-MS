@@ -95,6 +95,13 @@ const EmployeeSchema = new Schema({
         lastSalary: Number
     }],
     panNumber: String,
+    // Statutory details (HR / Admin only; read by GOG FMS). select:false → never returned by a normal query,
+    // so no list API, export or public response carries them; only the HR profile screens ask for them (+select).
+    uanNumber: { type: String, select: false },        // UAN, 12 digits
+    pfAccountNumber: { type: String, select: false },  // PF account number, A-Z / 0-9, 15–22
+    esiNumber: { type: String, select: false },        // ESI, 10 or 17 digits
+    pranNumber: { type: String, select: false },       // PRAN, 12 digits
+    taxRegime: { type: String, select: false },        // "Regular" | "New" | "Old" (empty = Regular)
     aadhaarNumber: String,
     bankName: String,
     accountNumber: String,

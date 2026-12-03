@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/mongodb';
 import { Employee } from '@/models/Schemas';
 import { getSessionUser } from '@/lib/session-user';
-import { canView, profilePayload, applyProfileEdit, ProfileError } from '@/lib/profile-server';
+import { canView, canManageProfiles, profilePayload, applyProfileEdit, ProfileError } from '@/lib/profile-server';
+import { STATUTORY_SELECT } from '@/lib/profile-fields';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,8 @@ export async function GET(req: Request) {
         if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         const id = new URL(req.url).searchParams.get('id') || actor.id;
         if (!canView(actor, id)) return NextResponse.json({ error: 'You can only view your own profile.' }, { status: 403 });
-        const emp: any = await Employee.findOne({ id, isRemoved: { $ne: true } }).lean();
+        // statutory details are select:false — read them only for HR / Admin (the payload shows them only to them)
+        const emp: any = await Employee.findOne({ id, isRemoved: { $ne: true } }).select(canManageProfiles(actor) ? STATUTORY_SELECT : '').lean();
         if (!emp) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
         return NextResponse.json(await profilePayload(emp, actor), { headers: { 'Cache-Control': 'no-store' } });
     } catch (e: any) {

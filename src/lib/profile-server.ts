@@ -7,7 +7,7 @@ import { Employee, Attendance, Location } from '@/models/Schemas';
 import { payableForMany } from '@/lib/salary-module';
 import { daysInMonth } from '@/lib/payable-days';
 import {
-    PROFILE_FIELDS, PROFILE_DOCS, readField, fieldByKey, docByKey, maskTail, missingItems, profileStatus,
+    PROFILE_FIELDS, PROFILE_DOCS, STATUTORY_SELECT, readField, fieldByKey, docByKey, maskTail, missingItems, profileStatus,
     validateField, cleanValue, SECTION_LABEL, type ProfileField, type ProfileDoc,
 } from '@/lib/profile-fields';
 
@@ -15,7 +15,7 @@ export type Actor = { id: string; name: string; role: string; hrExecutive?: bool
 
 const ROLE_LABEL: Record<string, string> = {
     FOUNDER: 'Founder', HR: 'HR', HR_EXECUTIVE: 'HR Executive', AD: 'AD', TL: 'Tech Lead', HOI: 'HOI', OM: 'OM', FACULTY: 'Faculty', PROFESSOR: 'Professor',
-    MARKETING_TEAM: 'Marketing Team', TECH_TEAM: 'Tech Team', TECH_INTERN: 'Tech Intern', CURRICULUM_HEAD: 'Curriculum Head', CURRICULUM_LEAD: 'Curriculum Lead',
+    MARKETING_TEAM: 'Marketing Team', TECH_TEAM: 'Tech Team', PLACEMENT_INTERN_HEAD: 'Placement & Intern Head', TECH_INTERN: 'Tech Intern', CURRICULUM_HEAD: 'Curriculum Head', CURRICULUM_LEAD: 'Curriculum Lead',
 };
 export const roleLabel = (r?: string) => (r ? ROLE_LABEL[r] || r : '');
 /** HR (incl. HR Executive) and Founder manage employee profiles — same as the existing employee update rules */
@@ -56,7 +56,9 @@ export function editableFields(actor: Actor, targetId: string): ProfileField[] {
     const hr = canManageProfiles(actor);
     return PROFILE_FIELDS.filter(f => {
         if (f.edit === 'none') return false;
-        if (hr) return !(f.sensitive && masksSensitive(actor));
+        if (f.hrOnly && !hr) return false;          // statutory details: HR / Admin only
+        // HR Executive: sensitive numbers stay locked, except the payroll numbers FMS reads (PAN, UAN, Account Number)
+        if (hr) return !(f.sensitive && !f.hrExecOpen && masksSensitive(actor));
         return self && f.edit === 'self';
     });
 }
@@ -71,12 +73,14 @@ export async function profilePayload(emp: any, actor: Actor) {
     const L = await lookups();
     const mask = masksSensitive(actor) && actor.id !== emp.id;
     const values: Record<string, string> = {};
+    const hrView = canManageProfiles(actor);
     PROFILE_FIELDS.forEach(f => {
+        if (f.hrOnly && !hrView) return;            // statutory details: HR / Admin only
         let v = readField(emp, f);
         if (f.key === 'location') v = emp.location || '';
         if (f.key === 'email') v = emp.email || '';
         if (f.key === 'name') v = emp.name || '';
-        if (mask && f.sensitive && v && f.key !== 'account_holder_name' && f.key !== 'bankName') v = maskTail(v);
+        if (mask && f.sensitive && !f.hrExecOpen && v && f.key !== 'account_holder_name' && f.key !== 'bankName') v = maskTail(v);
         values[f.key] = v;
     });
     return {
@@ -104,7 +108,7 @@ export class ProfileError extends Error { constructor(public status: number, msg
  */
 export async function applyProfileEdit(actor: Actor, targetId: string, body: { fields?: Record<string, any>; documents?: Record<string, any>; photoUrl?: any }) {
     if (!canView(actor, targetId)) throw new ProfileError(403, 'You can only edit your own profile.');
-    const emp: any = await Employee.findOne({ id: targetId, isRemoved: { $ne: true } }).lean();
+    const emp: any = await Employee.findOne({ id: targetId, isRemoved: { $ne: true } }).select(STATUTORY_SELECT).lean();
     if (!emp) throw new ProfileError(404, 'Employee not found.');
     const fieldsIn = body.fields && typeof body.fields === 'object' ? body.fields : {};
     const docsIn = body.documents && typeof body.documents === 'object' ? body.documents : {};
@@ -165,7 +169,7 @@ export async function applyProfileEdit(actor: Actor, targetId: string, body: { f
     };
     // collection update: keeps older field names (not in the schema) in step as well
     await Employee.collection.updateOne({ id: targetId }, { $set, $push: { onboardingActivity: entry } } as any);
-    const fresh: any = await Employee.findOne({ id: targetId }).lean();
+    const fresh: any = await Employee.findOne({ id: targetId }).select(STATUTORY_SELECT).lean();
     return { changed, employee: fresh };
 }
 
@@ -225,7 +229,7 @@ export async function attendanceFor(emp: any, month: string, monthsBack = 6) {
 
 /** Full View sheet data for HR / HR Executive */
 export async function employeeView(actor: Actor, id: string, month: string) {
-    const emp: any = await Employee.findOne({ id, isRemoved: { $ne: true } }).lean();
+    const emp: any = await Employee.findOne({ id, isRemoved: { $ne: true } }).select(STATUTORY_SELECT).lean();
     if (!emp) return null;
     return { profile: await profilePayload(emp, actor), attendance: await attendanceFor(emp, month) };
 }

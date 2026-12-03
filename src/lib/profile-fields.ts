@@ -7,18 +7,23 @@
  * `mirror` fields hold the same value under a second schema name (both are written).
  */
 export type FieldType = "text" | "tel" | "date" | "email" | "url" | "select" | "textarea" | "college";
-export type ProfileSection = "personal" | "contact" | "employment" | "academic" | "banking";
+export type ProfileSection = "personal" | "contact" | "employment" | "academic" | "banking" | "statutory";
 export type ProfileField = {
     key: string; label: string; section: ProfileSection; type: FieldType;
     options?: string[]; aliases?: string[]; mirror?: string[];
     /** who may change it: "self" = the employee and HR; "hr" = HR only; "none" = shown only */
     edit: "self" | "hr" | "none";
     sensitive?: boolean;      // bank / identity numbers: masked for HR Executive, never in bulk exports
+    /** payroll numbers FMS reads (PAN, Account Number): HR Executive sees them in full and may change them, like HR */
+    hrExecOpen?: boolean;
+    /** Statutory details: only HR / Admin see them (never the employee, never in exports) */
+    hrOnly?: boolean;
     required?: boolean;       // counts for "Profile Status: Completed"
     max?: number;
 };
 
 export const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+export const TAX_REGIMES = ["Regular", "New", "Old"];
 
 export const PROFILE_FIELDS: ProfileField[] = [
     // Personal
@@ -48,12 +53,21 @@ export const PROFILE_FIELDS: ProfileField[] = [
     // Banking & identity
     { key: "account_holder_name", label: "Account Holder Name", section: "banking", type: "text", edit: "self", aliases: ["bankAccountName"], sensitive: true, required: true, max: 120 },
     { key: "bankName", label: "Bank Name", section: "banking", type: "text", edit: "self", sensitive: true, max: 120 },
-    { key: "bank_account_number", label: "Account Number", section: "banking", type: "text", edit: "self", aliases: ["bankAccountNumber", "accountNumber"], sensitive: true, required: true },
+    { key: "bank_account_number", label: "Account Number", section: "banking", type: "text", edit: "self", aliases: ["bankAccountNumber", "accountNumber"], sensitive: true, hrExecOpen: true, required: true },
     { key: "ifsc_code", label: "IFSC Code", section: "banking", type: "text", edit: "self", mirror: ["ifscCode"], sensitive: true, required: true },
     { key: "upi_id", label: "UPI ID", section: "banking", type: "text", edit: "self", aliases: ["upiId"], sensitive: true },
-    { key: "panNumber", label: "PAN Number", section: "banking", type: "text", edit: "self", sensitive: true },
+    { key: "panNumber", label: "PAN Number", section: "banking", type: "text", edit: "self", sensitive: true, hrExecOpen: true },
     { key: "aadhaarNumber", label: "Aadhaar Number", section: "banking", type: "text", edit: "self", sensitive: true },
+    // Statutory details — HR / Admin only (read by GOG FMS). All optional; Tax Regime empty = Regular.
+    { key: "uanNumber", label: "UAN", section: "statutory", type: "text", edit: "hr", hrOnly: true },
+    { key: "pfAccountNumber", label: "PF Account No.", section: "statutory", type: "text", edit: "hr", hrOnly: true },
+    { key: "esiNumber", label: "ESI Number", section: "statutory", type: "text", edit: "hr", hrOnly: true },
+    { key: "pranNumber", label: "PRAN", section: "statutory", type: "text", edit: "hr", hrOnly: true },
+    { key: "taxRegime", label: "Tax Regime", section: "statutory", type: "select", options: TAX_REGIMES, edit: "hr", hrOnly: true },
 ];
+/** the statutory fields (for the +select that reads them — they are select:false in the schema) */
+export const STATUTORY_KEYS = ["uanNumber", "pfAccountNumber", "esiNumber", "pranNumber", "taxRegime"];
+export const STATUTORY_SELECT = STATUTORY_KEYS.map(k => "+" + k).join(" ");
 
 export type DocGroup = "personal" | "vault";
 export type ProfileDoc = { key: string; label: string; group: DocGroup; aliases?: string[]; sensitive?: boolean; required?: boolean };
@@ -75,7 +89,7 @@ export const PROFILE_DOCS: ProfileDoc[] = [
 
 export const SECTION_LABEL: Record<ProfileSection, string> = {
     personal: "Personal Information", contact: "Contact Details", employment: "Employment Information",
-    academic: "Academic Qualifications", banking: "Banking Details",
+    academic: "Academic Qualifications", banking: "Banking Details", statutory: "Statutory Details",
 };
 
 const EMPTY = new Set(["", "?", "NA", "N/A", "na", "n/a", "-", "—"]);
@@ -136,6 +150,10 @@ export function validateField(f: ProfileField, raw: any, todayYmd: string): stri
     if (f.key === "upi_id" && !/^[\w.\-]{2,}@[A-Za-z][A-Za-z0-9.]{1,}$/.test(v)) return "UPI ID: e.g. name@bank.";
     if (f.key === "panNumber" && !/^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/.test(v)) return "PAN Number: 10 characters, e.g. ABCDE1234F.";
     if (f.key === "aadhaarNumber" && !/^[0-9]{12}$/.test(v.replace(/\s+/g, ""))) return "Aadhaar Number: 12 digits.";
+    if (f.key === "uanNumber" && !/^[0-9]{12}$/.test(v)) return "UAN: exactly 12 digits.";
+    if (f.key === "pfAccountNumber" && !/^[A-Z0-9]{15,22}$/.test(v)) return "PF Account No.: 15–22 letters / digits, e.g. RJJPR00123450000012345.";
+    if (f.key === "esiNumber" && !/^([0-9]{10}|[0-9]{17})$/.test(v)) return "ESI Number: 10 or 17 digits.";
+    if (f.key === "pranNumber" && !/^[0-9]{12}$/.test(v)) return "PRAN: exactly 12 digits.";
     if (/[<>]/.test(v)) return `${f.label}: < and > are not allowed.`;
     return "";
 }
@@ -143,8 +161,8 @@ export function validateField(f: ProfileField, raw: any, todayYmd: string): stri
 /** Normalised value that is stored */
 export function cleanValue(f: ProfileField, raw: any): string {
     let v = String(raw ?? "").trim();
-    if (f.key === "ifsc_code" || f.key === "panNumber") v = v.toUpperCase();
-    if (f.key === "bank_account_number" || f.key === "aadhaarNumber") v = v.replace(/\s+/g, "");
+    if (f.key === "ifsc_code" || f.key === "panNumber" || f.key === "pfAccountNumber") v = v.toUpperCase();
+    if (f.key === "bank_account_number" || f.key === "aadhaarNumber" || ["uanNumber", "pfAccountNumber", "esiNumber", "pranNumber", "panNumber"].includes(f.key)) v = v.replace(/\s+/g, "");
     if (f.type === "date") v = toIsoDate(v) || v;
     return v;
 }
