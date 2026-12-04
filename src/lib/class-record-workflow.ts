@@ -295,6 +295,8 @@ export async function submitClassRecord(actor: Actor, input: SubmitInput): Promi
     if (typeof input.topicFullyCovered !== 'boolean') return fail(400, 'Choose whether the topic was fully covered (Yes / No).');
     const topicsLeft = String(input.topicsLeft || '').trim();
     if (input.topicFullyCovered === false && topicsLeft.length < 5) return fail(400, 'Write which topics are still left (at least 5 characters).');
+    // Remarks (stored in issuesFaced): required for a class report; optional note for Exam Duty
+    if (!examDuty && String(input.issuesFaced || '').trim().length < 3) return fail(400, 'Remarks are required — write your remarks for this class.');
 
     // Optional assignment + snapshots (Module 10)
     const assignmentUrl = String(input.assignmentUrl || '').trim();

@@ -138,6 +138,7 @@ export default function ClassVerificationPage() {
                 "Subject": row.subject === "—" ? "" : row.subject, "Subject Code": row.subjectCode || "", "Topic": row.topic || "",
                 "Class / Course": row.course || "", "Stream": row.stream || "", "Year": row.year || "", "Semester": row.semester || "", "Section": row.section || "",
                 "Lecture Type": row.type || "", "Unit": row.unit || "",
+                "Remarks": String(r.issuesFaced || "").trim(),
                 "Attendees": row.present ?? "", "Total Students": row.total ?? "",
                 "Report": REPORT_META[row.report]?.label || row.report,
                 "Status": CLASS_STATUS_LABEL[row.pipelineStatus || ""] || row.pipelineStatus || "",

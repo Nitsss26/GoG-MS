@@ -218,6 +218,7 @@ export default function LectureReportPage() {
                     "Attendees": isRecorded(r) ? x.numberOfAttendees ?? "" : "", "Total Students": isRecorded(r) ? x.totalStudents ?? "" : "",
                     "Notes": x.lectureNotes?.notesUrl || (x.notesMissing ? `Not submitted: ${x.notesMissingReason || ""}` : ""),
                     "Assignment": x.assignment?.assignmentUrl || "", "Recording": x.recordingUrl || "",
+                    "Remarks": isRecorded(r) ? String(x.issuesFaced || "").trim() : "",
                 };
             });
             const ws = XLSX.utils.json_to_sheet(out);

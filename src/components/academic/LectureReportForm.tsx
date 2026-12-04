@@ -233,6 +233,10 @@ export default function LectureReportForm({ lecture, facultyId, fallbackDate, on
             setMessage({ type: "error", text: "Write which topics are still left (at least 5 characters)." });
             return;
         }
+        if (reportData.issuesFaced.trim().length < 3) {
+            setMessage({ type: "error", text: "Remarks are required — write your remarks for this class." });
+            return;
+        }
         setUploading(true);
         try {
             const snapshotUrls: string[] = [];
@@ -639,6 +643,16 @@ export default function LectureReportForm({ lecture, facultyId, fallbackDate, on
                                         </div>
                                     </div>
                                 )}
+                            </ReportSection>
+
+                            {/* Remarks — required; shown in every class report download and the OM's daily PDF */}
+                            <ReportSection step={6} accent="amber" title="Remarks" icon={<FileText size={14} className="text-amber-400/80" />} tag="Required" required>
+                                <FieldLabel htmlFor="rep-remarks">Your remarks for this class *</FieldLabel>
+                                <textarea id="rep-remarks" data-testid="rep-remarks"
+                                    value={reportData.issuesFaced}
+                                    onChange={e => setReportData(p => ({ ...p, issuesFaced: e.target.value }))}
+                                    placeholder="e.g. Class went well; students asked for one more practice session on loops."
+                                    className={REPORT_TEXTAREA} />
                             </ReportSection>
                             </>)}
                         </div>

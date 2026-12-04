@@ -76,7 +76,7 @@ export default function AcademicMonitoring() {
 
             const worksheetData = data.reports.map((l: any, i: number) => ({
                 "Sr #": i + 1,
-                "Date": format(new Date(l.date || Date.now()), "dd-MM-yyyy"),
+                "Date": format(new Date(l.date || Date.now()), "dd/MM/yyyy"),
                 "Faculty Name": l.facultyName,
                 "Faculty ID": l.facultyId,
                 "Subject": l.courseName,
@@ -88,7 +88,8 @@ export default function AcademicMonitoring() {
                 "AI Rating": l.rating,
                 "LQS Score": l.score,
                 "Recording Link": l.recordingUrl || "N/A",
-                "Photo Link": l.classPhotoUrl || "N/A"
+                "Photo Link": l.classPhotoUrl || "N/A",
+                "Remarks": String(l.issuesFaced || "").trim()
             }));
 
             const ws = XLSX.utils.json_to_sheet(worksheetData);

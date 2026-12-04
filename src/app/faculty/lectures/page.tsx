@@ -227,6 +227,7 @@ export default function LecturesPage() {
                 "Attendance %": l.totalStudents ? ((l.numberOfAttendees / l.totalStudents) * 100).toFixed(1) + "%" : "0%",
                 "Recording Link": l.recordingUrl || "Not Uploaded",
                 "Photo Link": l.classPhotoUrl || "Not Uploaded",
+                "Remarks": String(l.report?.issuesFaced || l.issuesFaced || "").trim(),
                 "Faculty ID": l.facultyId
             }));
 
