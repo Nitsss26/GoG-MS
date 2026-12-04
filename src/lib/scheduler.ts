@@ -19,6 +19,7 @@ export function startAcademicScheduler() {
     let busy = false;
     let doneFor: string | null = null;
     let lastAttendanceSweep = 0;
+    let dailyReportFor: string | null = null;
 
     const tick = async () => {
         if (busy) return;
@@ -33,6 +34,18 @@ export function startAcademicScheduler() {
                 doneFor = saturday; // ran now, or another server / the cron URL already ran it
                 if (result?.ran) console.log('[scheduler] weekly deadline checks finished for', saturday);
             }
+            // Daily Class Report to every OM: Monday–Friday at 18:00 (once per day — see src/lib/daily-class-report.ts)
+            try {
+                const { dailyReportDue, runDailyClassReports } = await import('@/lib/daily-class-report');
+                const day = dailyReportDue(new Date());
+                if (day && dailyReportFor !== day) {
+                    const { default: dbConnect } = await import('@/lib/mongodb');
+                    await dbConnect();
+                    const r: any = await runDailyClassReports({ trigger: 'scheduler' });
+                    dailyReportFor = day; // ran now, or another server / the cron URL already ran it
+                    if (r?.ran) console.log('[scheduler] daily class report sent for', day, r);
+                }
+            } catch (e: any) { console.error('[scheduler] daily class report failed:', e?.message); }
             // Attendance: Missing Clock-Out alerts (30 min after the scheduled clock-out) + email retries, every 5 minutes
             if (Date.now() - lastAttendanceSweep >= 5 * 60000) {
                 lastAttendanceSweep = Date.now();
